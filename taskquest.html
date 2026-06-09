@@ -1,0 +1,1622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskQuest</title>
+<link href="https://fonts.googleapis.com/css2?family=MedievalSharp&family=Cinzel:wght@400;600;700&family=Cinzel+Decorative:wght@700&family=IM+Fell+English:ital@0;1&family=VT323&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3"></script>
+<style>
+  :root {
+    --parchment: #f4e4b8;
+    --parchment-dark: #e8d08a;
+    --parchment-deep: #c9a84c;
+    --leather: #8b5e3c;
+    --leather-dark: #5c3a1e;
+    --ink: #2c1a0e;
+    --ink-light: #4a2e1a;
+    --gold: #d4a017;
+    --gold-bright: #f5c842;
+    --gold-dark: #9a7010;
+    --crimson: #8b1a1a;
+    --crimson-bright: #c0392b;
+    --emerald: #1a5c2e;
+    --emerald-bright: #27ae60;
+    --sapphire: #1a2c6b;
+    --sapphire-bright: #2980b9;
+    --shadow: rgba(0,0,0,0.6);
+    --glow-gold: 0 0 12px rgba(212,160,23,0.5);
+    --glow-red: 0 0 12px rgba(192,57,43,0.5);
+    --focus-mode: 0;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'IM Fell English', serif;
+    background: #1a0f05;
+    min-height: 100vh;
+    overflow-x: hidden;
+    color: var(--ink);
+  }
+
+  /* ═══════════════════ PARCHMENT BG ═══════════════════ */
+  .bg-dungeon {
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(120,60,10,0.15) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 20%, rgba(180,100,20,0.1) 0%, transparent 50%),
+      radial-gradient(ellipse at 60% 80%, rgba(80,30,5,0.2) 0%, transparent 50%),
+      linear-gradient(160deg, #1a0a03 0%, #2d1505 40%, #1f0c04 70%, #120800 100%);
+  }
+  .bg-dungeon::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,200,80,0.01) 0px, transparent 2px, transparent 40px),
+      repeating-linear-gradient(90deg, rgba(255,200,80,0.01) 0px, transparent 2px, transparent 40px);
+  }
+
+  /* Torch flicker effect */
+  .torch { position: fixed; width: 120px; height: 200px; pointer-events: none; z-index: 1; }
+  .torch-left { top: 60px; left: -20px; background: radial-gradient(ellipse at center, rgba(255,160,30,0.18) 0%, transparent 70%); animation: flicker 3s ease-in-out infinite; }
+  .torch-right { top: 60px; right: -20px; background: radial-gradient(ellipse at center, rgba(255,160,30,0.18) 0%, transparent 70%); animation: flicker 3s ease-in-out infinite 1.5s; }
+  @keyframes flicker { 0%,100%{opacity:1} 50%{opacity:0.7} 75%{opacity:0.9} }
+
+  /* ═══════════════════ FOCUS MODE ═══════════════════ */
+  body.focus-mode {
+    background: #faf7f0;
+  }
+  body.focus-mode .bg-dungeon,
+  body.focus-mode .torch { display: none; }
+  body.focus-mode .main-wrapper { background: #faf7f0; }
+  body.focus-mode .header-banner { background: #f0ebe0; border-bottom: 2px solid #c9a84c; box-shadow: none; }
+  body.focus-mode .header-banner::before { display:none; }
+  body.focus-mode .header-title { color: var(--leather-dark); text-shadow: none; }
+  body.focus-mode .xp-bar-wrap { background: #e0d5b8; border-color: #c9a84c; }
+  body.focus-mode .section-panel { background: #fff; border: 1.5px solid #d4b86a; box-shadow: none; }
+  body.focus-mode .section-panel::before { display:none; }
+  body.focus-mode .section-title { color: var(--leather-dark); text-shadow: none; }
+  body.focus-mode .task-card { background: #fdfaf3; border: 1px solid #d4b86a; box-shadow: none; }
+  body.focus-mode .task-card::before { display:none; }
+  body.focus-mode .task-title { color: var(--ink); }
+  body.focus-mode .btn-add-task { background: var(--leather); border-color: var(--leather-dark); box-shadow: none; }
+  body.focus-mode .streak-badge { box-shadow: none; background: #f5e6c8; border-color: #c9a84c; }
+  body.focus-mode .streak-num { color: var(--leather-dark); text-shadow: none; }
+  body.focus-mode .modal-box { box-shadow: 0 4px 32px rgba(0,0,0,0.15); }
+  body.focus-mode .focus-label { color: var(--leather); }
+  body.focus-mode .day-col { background: #fff; border-color: #d4b86a; box-shadow: none; }
+  body.focus-mode .day-header { background: var(--leather); }
+  body.focus-mode .tab-btn.active { background: var(--leather); border-color: var(--leather-dark); }
+  body.focus-mode .tab-btn { border-color: #d4b86a; color: var(--leather-dark); }
+
+  /* ═══════════════════ LAYOUT ═══════════════════ */
+  .main-wrapper {
+    position: relative; z-index: 2;
+    max-width: 900px; margin: 0 auto;
+    padding: 0 12px 80px;
+    min-height: 100vh;
+  }
+
+  /* ═══════════════════ HEADER ═══════════════════ */
+  .header-banner {
+    background: linear-gradient(180deg, #3d1f05 0%, #2a1204 60%, #1a0a02 100%);
+    border-bottom: 3px solid var(--gold);
+    padding: 12px 16px 10px;
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.8), var(--glow-gold);
+  }
+  .header-banner::before {
+    content:'';
+    position:absolute; inset:0;
+    background: repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(212,160,23,0.04) 40px, rgba(212,160,23,0.04) 41px);
+    pointer-events:none;
+  }
+  .header-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .header-left { display:flex; align-items:center; gap:12px; }
+  .char-avatar {
+    width:52px; height:52px;
+    border: 2px solid var(--gold);
+    border-radius:6px;
+    background: #3a2010;
+    display:flex; align-items:center; justify-content:center;
+    font-size:28px;
+    box-shadow: 0 0 10px rgba(212,160,23,0.4);
+    position:relative; overflow:hidden;
+    cursor:pointer;
+    transition: transform 0.2s;
+    flex-shrink:0;
+  }
+  .char-avatar:hover { transform: scale(1.05); }
+  .char-avatar .avatar-emoji { transition: transform 0.3s; filter: drop-shadow(0 0 4px rgba(255,220,120,0.9)); }
+  .char-avatar.celebrate .avatar-emoji { animation: bounce 0.5s ease infinite; }
+  .char-avatar.sad .avatar-emoji { animation: droop 0.5s ease forwards; }
+  @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  @keyframes droop { to{transform:rotate(-10deg) translateY(3px)} }
+
+  .header-title {
+    font-family: 'Cinzel Decorative', serif;
+    font-size: 1.4rem; font-weight: 700;
+    color: var(--gold-bright);
+    text-shadow: 0 0 20px rgba(245,200,66,0.6), 2px 2px 4px rgba(0,0,0,0.8);
+    line-height: 1;
+  }
+  .header-subtitle { font-family:'VT323',monospace; color: var(--parchment-deep); font-size:0.85rem; margin-top:2px; }
+
+  .header-right { display:flex; align-items:center; gap:8px; }
+
+  .focus-toggle {
+    display:flex; align-items:center; gap:6px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(212,160,23,0.3);
+    border-radius:20px; padding:4px 10px;
+    cursor:pointer; transition: all 0.3s;
+    font-family:'IM Fell English',serif; font-size:0.75rem;
+    color: var(--parchment-dark);
+    white-space:nowrap;
+  }
+  .focus-toggle:hover { border-color: var(--gold); color: var(--gold); }
+  .focus-label { font-size:0.7rem; }
+  .toggle-switch {
+    width:28px; height:15px; border-radius:8px;
+    background: rgba(255,255,255,0.15); border: 1px solid rgba(212,160,23,0.4);
+    position:relative; transition: background 0.3s;
+  }
+  .toggle-switch::after {
+    content:'';
+    position:absolute; top:1px; left:1px;
+    width:11px; height:11px; border-radius:50%;
+    background: var(--parchment-deep);
+    transition: transform 0.3s;
+  }
+  body.focus-mode .toggle-switch { background: var(--leather); }
+  body.focus-mode .toggle-switch::after { transform: translateX(13px); }
+
+  /* XP Bar */
+  .xp-section { margin-top:10px; }
+  .xp-bar-wrap {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--gold-dark);
+    border-radius:4px; height:12px;
+    overflow:hidden; position:relative;
+  }
+  .xp-bar-fill {
+    height:100%;
+    background: linear-gradient(90deg, var(--gold-dark), var(--gold-bright), #fff8b0);
+    border-radius:4px;
+    transition: width 0.8s cubic-bezier(0.22,1,0.36,1);
+    position:relative;
+  }
+  .xp-bar-fill::after {
+    content:'';
+    position:absolute; inset:0;
+    background: repeating-linear-gradient(90deg, transparent, transparent 8px, rgba(255,255,255,0.15) 8px, rgba(255,255,255,0.15) 9px);
+  }
+  .xp-meta {
+    display:flex; justify-content:space-between; align-items:center;
+    margin-top:3px;
+  }
+  .xp-text { font-family:'VT323',monospace; color: var(--gold); font-size:0.85rem; }
+  .level-badge {
+    font-family:'Cinzel',serif; font-size:0.7rem; font-weight:700;
+    color: var(--ink); background: var(--gold);
+    padding:1px 8px; border-radius:3px;
+    text-transform:uppercase; letter-spacing:0.05em;
+  }
+
+  /* Streak */
+  .streak-badge {
+    display:flex; align-items:center; gap:4px;
+    background: linear-gradient(135deg, #3d1f05, #5c2d08);
+    border: 1px solid var(--gold-dark);
+    border-radius:8px; padding:4px 10px;
+    box-shadow: var(--glow-gold);
+    white-space:nowrap;
+  }
+  .streak-fire { font-size:1rem; }
+  .streak-num {
+    font-family:'Cinzel',serif; font-size:1rem; font-weight:700;
+    color: var(--gold-bright);
+    text-shadow: 0 0 8px rgba(245,200,66,0.8);
+  }
+  .streak-label { font-family:'VT323',monospace; color:var(--parchment-dark); font-size:0.75rem; }
+
+  /* ═══════════════════ TABS ═══════════════════ */
+  .tab-bar { display:flex; gap:6px; padding:12px 0 0; }
+  .tab-btn {
+    font-family:'Cinzel',serif; font-size:0.75rem; font-weight:600;
+    color: var(--parchment-dark);
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(212,160,23,0.25);
+    border-radius:6px 6px 0 0;
+    padding:7px 14px; cursor:pointer;
+    transition: all 0.2s; text-transform:uppercase; letter-spacing:0.05em;
+    flex:1; text-align:center;
+  }
+  .tab-btn:hover { color: var(--gold); border-color: var(--gold-dark); }
+  .tab-btn.active {
+    background: linear-gradient(180deg, #3d2005, #2a1204);
+    border-color: var(--gold);
+    color: var(--gold-bright);
+    border-bottom-color: transparent;
+    box-shadow: var(--glow-gold);
+  }
+
+  /* ═══════════════════ PANELS ═══════════════════ */
+  .tab-content { display:none; }
+  .tab-content.active { display:block; }
+
+  .section-panel {
+    background: linear-gradient(160deg, #2e1608 0%, #1f0d04 100%);
+    border: 1.5px solid var(--gold-dark);
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    padding: 18px 16px;
+    margin-bottom:14px;
+    position:relative; overflow:hidden;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.7), inset 0 1px 0 rgba(212,160,23,0.1);
+  }
+  .section-panel::before {
+    content:'';
+    position:absolute; inset:0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h60v60H0z' fill='none'/%3E%3Cpath d='M30 5l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z' fill='rgba(212,160,23,0.02)'/%3E%3C/svg%3E") repeat;
+    pointer-events:none;
+  }
+  .section-title {
+    font-family:'Cinzel',serif; font-size:1rem; font-weight:700;
+    color: var(--gold-bright);
+    text-shadow: 0 0 10px rgba(212,160,23,0.4);
+    margin-bottom:14px;
+    display:flex; align-items:center; gap:8px;
+    text-transform:uppercase; letter-spacing:0.08em;
+  }
+  .section-title::after {
+    content:'';
+    flex:1; height:1px;
+    background: linear-gradient(90deg, var(--gold-dark), transparent);
+  }
+
+  /* ═══════════════════ TASK CARDS ═══════════════════ */
+  .tasks-list { display:flex; flex-direction:column; gap:10px; margin-bottom:14px; }
+
+  .task-card {
+    background: linear-gradient(135deg, #3a1e08 0%, #2a1404 100%);
+    border: 1px solid;
+    border-radius:8px;
+    padding:12px 14px;
+    position:relative; overflow:hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor:pointer;
+  }
+  .task-card::before {
+    content:'';
+    position:absolute; left:0; top:0; bottom:0;
+    width:4px; border-radius:4px 0 0 4px;
+  }
+  .task-card.priority-low { border-color: rgba(39,174,96,0.4); }
+  .task-card.priority-low::before { background: var(--emerald-bright); }
+  .task-card.priority-medium { border-color: rgba(212,160,23,0.4); }
+  .task-card.priority-medium::before { background: var(--gold); }
+  .task-card.priority-hard { border-color: rgba(192,57,43,0.4); }
+  .task-card.priority-hard::before { background: var(--crimson-bright); }
+  .task-card:hover { transform:translateY(-1px); box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+
+  .task-card.failed { opacity:0.5; filter:grayscale(0.5); }
+  .task-card.completed { border-color: rgba(39,174,96,0.6); }
+  .task-card.completed::after {
+    content:'✓ QUEST COMPLETE';
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Cinzel',serif; font-size:0.8rem; font-weight:700;
+    color: rgba(39,174,96,0.6);
+    background: rgba(0,0,0,0.4);
+    letter-spacing:0.1em;
+    pointer-events:none;
+  }
+  .task-card.locked { opacity:0.6; cursor:not-allowed; }
+
+  .task-row1 { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+  .task-title {
+    font-family:'Cinzel',serif; font-size:0.85rem; font-weight:600;
+    color: var(--parchment);
+    line-height:1.3; flex:1;
+  }
+  .task-badges { display:flex; gap:5px; align-items:center; flex-shrink:0; }
+  .badge {
+    font-family:'VT323',monospace; font-size:0.85rem;
+    padding:1px 7px; border-radius:3px;
+    border:1px solid; white-space:nowrap;
+  }
+  .badge-xp { color: var(--gold-bright); border-color: var(--gold-dark); background: rgba(212,160,23,0.1); }
+  .badge-low { color: var(--emerald-bright); border-color: rgba(39,174,96,0.4); background: rgba(39,174,96,0.08); }
+  .badge-medium { color: var(--gold-bright); border-color: rgba(212,160,23,0.4); background: rgba(212,160,23,0.08); }
+  .badge-hard { color: #e74c3c; border-color: rgba(231,76,60,0.4); background: rgba(231,76,60,0.08); }
+
+  .task-row2 { display:flex; justify-content:space-between; align-items:center; margin-top:7px; gap:8px; }
+  .task-reward-text { font-family:'IM Fell English',serif; font-size:0.75rem; color: var(--parchment-deep); font-style:italic; }
+  .task-actions { display:flex; gap:6px; }
+
+  .btn-small {
+    font-family:'Cinzel',serif; font-size:0.65rem; font-weight:600;
+    padding:4px 9px; border-radius:4px; cursor:pointer;
+    border:1px solid; transition: all 0.2s;
+    text-transform:uppercase; letter-spacing:0.04em;
+  }
+  .btn-done { color: var(--emerald-bright); border-color: rgba(39,174,96,0.5); background: rgba(39,174,96,0.1); }
+  .btn-done:hover { background: rgba(39,174,96,0.2); box-shadow: 0 0 8px rgba(39,174,96,0.3); }
+  .btn-fail { color: #e74c3c; border-color: rgba(231,76,60,0.5); background: rgba(231,76,60,0.08); }
+  .btn-fail:hover { background: rgba(231,76,60,0.2); }
+  .btn-del { color: rgba(255,255,255,0.3); border-color: rgba(255,255,255,0.15); background: transparent; }
+  .btn-del:hover { color: #e74c3c; border-color: rgba(231,76,60,0.4); }
+
+  /* Timer */
+  .task-timer {
+    font-family:'VT323',monospace; font-size:1.1rem;
+    color: var(--emerald-bright);
+    padding:2px 8px; border-radius:3px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(39,174,96,0.3);
+    transition: color 0.3s, border-color 0.3s;
+  }
+  .task-timer.warn { color: var(--gold-bright); border-color: rgba(212,160,23,0.5); }
+  .task-timer.danger { color: #e74c3c; border-color: rgba(231,76,60,0.5); animation: pulse-red 1s ease infinite; }
+  @keyframes pulse-red { 0%,100%{opacity:1} 50%{opacity:0.6} }
+  .task-timer.no-timer { display:none; }
+
+  /* ═══════════════════ ADD TASK FORM ═══════════════════ */
+  .add-task-form {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(212,160,23,0.2);
+    border-radius:8px; padding:14px;
+    display:none; margin-bottom:12px;
+    animation: slideDown 0.3s ease;
+  }
+  .add-task-form.open { display:block; }
+  @keyframes slideDown { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+
+  .form-row { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  .form-field { display:flex; flex-direction:column; gap:4px; flex:1; min-width:140px; }
+  .form-label { font-family:'Cinzel',serif; font-size:0.65rem; font-weight:600; color:var(--parchment-deep); text-transform:uppercase; letter-spacing:0.06em; }
+  .form-input, .form-select {
+    background: rgba(0,0,0,0.4); border: 1px solid rgba(212,160,23,0.3);
+    border-radius:5px; padding:7px 10px;
+    font-family:'IM Fell English',serif; font-size:0.85rem;
+    color: var(--parchment);
+    outline:none; width:100%;
+    transition: border-color 0.2s;
+  }
+  .form-input:focus, .form-select:focus { border-color: var(--gold); box-shadow: 0 0 8px rgba(212,160,23,0.2); }
+  .form-input::placeholder { color: rgba(196,168,130,0.4); }
+  .form-select option { background: #2a1204; }
+
+  .form-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:4px; }
+  .btn-cancel { font-family:'Cinzel',serif; font-size:0.72rem; font-weight:600; padding:7px 14px; border-radius:5px; cursor:pointer; background:transparent; border:1px solid rgba(255,255,255,0.2); color:rgba(196,168,130,0.7); text-transform:uppercase; transition:all 0.2s; }
+  .btn-cancel:hover { border-color:rgba(255,255,255,0.4); color:var(--parchment); }
+  .btn-submit { font-family:'Cinzel',serif; font-size:0.72rem; font-weight:700; padding:7px 16px; border-radius:5px; cursor:pointer; background:linear-gradient(135deg,var(--gold-dark),var(--gold)); border:none; color:var(--ink); text-transform:uppercase; letter-spacing:0.06em; transition:all 0.2s; box-shadow: 0 2px 8px rgba(212,160,23,0.3); }
+  .btn-submit:hover { background:linear-gradient(135deg,var(--gold),var(--gold-bright)); box-shadow: var(--glow-gold); }
+
+  .btn-add-task {
+    width:100%;
+    font-family:'Cinzel',serif; font-size:0.8rem; font-weight:700;
+    color: var(--parchment);
+    background: linear-gradient(135deg, #4a2008, #3a1608);
+    border: 1.5px dashed rgba(212,160,23,0.4);
+    border-radius:8px; padding:10px;
+    cursor:pointer; transition: all 0.2s;
+    text-transform:uppercase; letter-spacing:0.08em;
+  }
+  .btn-add-task:hover { border-color:var(--gold); color:var(--gold-bright); box-shadow:var(--glow-gold); }
+
+  /* ═══════════════════ WEEKLY PLANNER ═══════════════════ */
+  .week-grid {
+    display:grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap:6px; overflow-x:auto;
+  }
+  .day-col {
+    background: linear-gradient(180deg, #2e1608 0%, #1f0d04 100%);
+    border: 1px solid var(--gold-dark);
+    border-radius:8px; overflow:hidden;
+    min-width:100px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  }
+  .day-col.locked-day { opacity:0.55; }
+  .day-col.today-day { border-color: var(--gold-bright); box-shadow: var(--glow-gold); }
+  .day-header {
+    background: linear-gradient(180deg, #5c2d08, #3d1e05);
+    padding:7px 6px; text-align:center;
+    border-bottom: 1px solid var(--gold-dark);
+  }
+  .day-name { font-family:'Cinzel',serif; font-size:0.65rem; font-weight:700; color:var(--gold-bright); text-transform:uppercase; letter-spacing:0.06em; }
+  .day-date { font-family:'VT323',monospace; font-size:0.85rem; color:var(--parchment-deep); }
+  .day-tasks { padding:6px; display:flex; flex-direction:column; gap:4px; min-height:60px; }
+  .day-task-pill {
+    font-family:'VT323',monospace; font-size:0.75rem;
+    padding:3px 6px; border-radius:3px;
+    cursor:pointer; transition:all 0.2s;
+    position:relative;
+    line-height:1.2;
+  }
+  .day-task-pill.prio-low { background:rgba(39,174,96,0.15); color:var(--emerald-bright); border:1px solid rgba(39,174,96,0.3); }
+  .day-task-pill.prio-medium { background:rgba(212,160,23,0.15); color:var(--gold-bright); border:1px solid rgba(212,160,23,0.3); }
+  .day-task-pill.prio-hard { background:rgba(231,76,60,0.12); color:#e74c3c; border:1px solid rgba(231,76,60,0.3); }
+  .day-task-pill.done-pill { opacity:0.4; text-decoration:line-through; }
+  .day-lock { text-align:center; padding:8px; font-size:1.2rem; }
+
+  /* ═══════════════════ MODAL ═══════════════════ */
+  .modal-overlay {
+    position:fixed; inset:0; z-index:999;
+    background: rgba(0,0,0,0.85);
+    display:none; align-items:center; justify-content:center;
+    backdrop-filter: blur(3px);
+  }
+  .modal-overlay.open { display:flex; }
+
+  .modal-box {
+    background: linear-gradient(160deg, #3d1f08 0%, #2a1304 100%);
+    border: 2px solid var(--gold);
+    border-radius:12px;
+    padding:28px 24px;
+    max-width:380px; width:90%;
+    text-align:center;
+    position:relative;
+    box-shadow: 0 0 40px rgba(212,160,23,0.3), 0 20px 60px rgba(0,0,0,0.8);
+    animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes popIn { from{transform:scale(0.7) translateY(20px);opacity:0} to{transform:scale(1) translateY(0);opacity:1} }
+
+  .modal-box::before {
+    content:'';
+    position:absolute; inset:0;
+    background: radial-gradient(ellipse at top, rgba(212,160,23,0.08) 0%, transparent 60%);
+    border-radius:12px; pointer-events:none;
+  }
+  .modal-char { font-size:3.5rem; margin-bottom:10px; display:block; animation: bounce 0.6s ease infinite; }
+  .modal-title { font-family:'Cinzel Decorative',serif; font-size:1.1rem; font-weight:700; color:var(--gold-bright); text-shadow:var(--glow-gold); margin-bottom:8px; }
+  .modal-body { font-family:'IM Fell English',serif; font-size:0.9rem; color:var(--parchment); line-height:1.5; margin-bottom:16px; }
+  .modal-xp { font-family:'VT323',monospace; font-size:1.5rem; color:var(--gold-bright); }
+  .modal-reward { font-family:'IM Fell English',serif; font-size:0.9rem; color:var(--parchment-dark); font-style:italic; margin-top:6px; }
+
+  .btn-modal-close {
+    font-family:'Cinzel',serif; font-size:0.75rem; font-weight:700;
+    padding:9px 24px; border-radius:6px; cursor:pointer;
+    background:linear-gradient(135deg,var(--gold-dark),var(--gold));
+    border:none; color:var(--ink); text-transform:uppercase; letter-spacing:0.08em;
+    margin-top:8px; transition:all 0.2s;
+  }
+  .btn-modal-close:hover { background:linear-gradient(135deg,var(--gold),var(--gold-bright)); }
+
+  /* ═══════════════════ MILESTONES / CHAR SELECT ═══════════════════ */
+  .char-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-bottom:12px; }
+  .char-option {
+    background: rgba(0,0,0,0.3); border:1.5px solid rgba(212,160,23,0.2);
+    border-radius:8px; padding:10px 6px; text-align:center; cursor:pointer;
+    transition:all 0.2s;
+  }
+  .char-option:hover, .char-option.selected { border-color:var(--gold); box-shadow:var(--glow-gold); background:rgba(212,160,23,0.1); }
+  .char-option .char-em { font-size:2rem; display:block; filter: drop-shadow(0 0 3px rgba(255,220,120,0.7)); }
+  .char-option .char-name { font-family:'VT323',monospace; font-size:0.8rem; color:var(--parchment-deep); margin-top:4px; }
+
+  .milestones-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .milestone-card {
+    background: rgba(0,0,0,0.3); border:1px solid rgba(212,160,23,0.2);
+    border-radius:8px; padding:12px; text-align:center;
+    transition: all 0.3s;
+  }
+  .milestone-card.unlocked { border-color:var(--gold); background:rgba(212,160,23,0.08); }
+  .milestone-card .ms-icon { font-size:1.6rem; }
+  .milestone-card .ms-label { font-family:'Cinzel',serif; font-size:0.65rem; font-weight:600; color:var(--gold-dark); margin-top:4px; text-transform:uppercase; }
+  .milestone-card.unlocked .ms-label { color:var(--gold-bright); }
+  .milestone-card .ms-req { font-family:'VT323',monospace; font-size:0.85rem; color:var(--parchment-deep); }
+
+  /* Week plan Sunday prompt */
+  .sunday-prompt {
+    background: linear-gradient(135deg, rgba(212,160,23,0.1), rgba(139,94,60,0.1));
+    border:1.5px solid var(--gold-dark);
+    border-radius:10px; padding:14px; margin-bottom:14px;
+    text-align:center;
+  }
+  .sunday-icon { font-size:2rem; }
+  .sunday-text { font-family:'IM Fell English',serif; font-size:0.9rem; color:var(--parchment); margin:6px 0; }
+  .btn-plan-week { font-family:'Cinzel',serif; font-size:0.72rem; font-weight:700; padding:7px 18px; border-radius:5px; cursor:pointer; background:linear-gradient(135deg,var(--gold-dark),var(--gold)); border:none; color:var(--ink); text-transform:uppercase; }
+
+  /* Empty state */
+  .empty-state { text-align:center; padding:28px 16px; color:rgba(196,168,130,0.4); }
+  .empty-icon { font-size:2.5rem; display:block; margin-bottom:8px; }
+  .empty-text { font-family:'IM Fell English',serif; font-size:0.85rem; font-style:italic; }
+
+  /* Alarm popup */
+  .alarm-overlay {
+    position:fixed; top:70px; left:50%; transform:translateX(-50%);
+    z-index:998;
+    background: linear-gradient(135deg, #3d0a0a, #2a0505);
+    border:2px solid var(--crimson-bright);
+    border-radius:10px; padding:12px 20px;
+    text-align:center; min-width:260px;
+    box-shadow: 0 0 30px rgba(192,57,43,0.5), 0 8px 24px rgba(0,0,0,0.8);
+    display:none; animation: alarmShake 0.5s ease;
+  }
+  .alarm-overlay.show { display:block; }
+  @keyframes alarmShake { 0%,100%{transform:translateX(-50%)} 20%{transform:translateX(calc(-50% - 5px))} 40%{transform:translateX(calc(-50% + 5px))} 60%{transform:translateX(calc(-50% - 3px))} 80%{transform:translateX(calc(-50% + 3px))} }
+  .alarm-title { font-family:'Cinzel',serif; font-size:0.85rem; font-weight:700; color:#e74c3c; text-transform:uppercase; }
+  .alarm-msg { font-family:'IM Fell English',serif; font-size:0.8rem; color:var(--parchment-dark); margin-top:4px; }
+
+  /* Level up overlay */
+  .levelup-overlay {
+    position:fixed; inset:0; z-index:997;
+    display:none; align-items:center; justify-content:center;
+    pointer-events:none;
+  }
+  .levelup-overlay.show { display:flex; }
+  .levelup-burst {
+    font-family:'Cinzel Decorative',serif; font-size:2.5rem; font-weight:700;
+    color:var(--gold-bright); text-shadow: 0 0 30px rgba(245,200,66,0.9);
+    animation: levelBurst 2s ease forwards;
+    text-align:center;
+  }
+  @keyframes levelBurst { 0%{transform:scale(0.5);opacity:0} 20%{transform:scale(1.2);opacity:1} 80%{transform:scale(1);opacity:1} 100%{transform:scale(1.1);opacity:0} }
+
+  /* Particles */
+  .particle { position:fixed; pointer-events:none; z-index:996; font-size:1.2rem; animation: particleFly 1.5s ease forwards; }
+  @keyframes particleFly { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-80px) scale(0.5)} }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width:4px; height:4px; }
+  ::-webkit-scrollbar-track { background:rgba(0,0,0,0.2); }
+  ::-webkit-scrollbar-thumb { background:var(--gold-dark); border-radius:2px; }
+
+  /* ═══════════════════ DOUBLOONS ═══════════════════ */
+  .doubloons-badge {
+    display:flex; align-items:center; gap:4px;
+    background: linear-gradient(135deg, #3d2a05, #5c3d08);
+    border: 1px solid #8b6914;
+    border-radius:8px; padding:4px 10px;
+    white-space:nowrap;
+  }
+  .doubloons-num {
+    font-family:'Cinzel',serif; font-size:1rem; font-weight:700;
+    color: #ffd966;
+    text-shadow: 0 0 8px rgba(255,217,102,0.6);
+  }
+  .doubloons-label { font-family:'VT323',monospace; color:var(--parchment-dark); font-size:0.75rem; }
+
+  /* ═══════════════════ FLOATING XP ═══════════════════ */
+  .floating-xp {
+    position:fixed; font-weight:bold; font-size:1.5rem;
+    color:#ffd966; text-shadow:0 0 5px orange;
+    pointer-events:none; z-index:2000;
+    animation: floatUp 1s ease-out forwards;
+  }
+  @keyframes floatUp { 0%{opacity:1;transform:translateY(0)} 100%{opacity:0;transform:translateY(-80px)} }
+
+  /* ═══════════════════ BADGE TOAST ═══════════════════ */
+  .badge-toast {
+    position:fixed; top:20%; left:50%;
+    transform:translate(-50%,-50%);
+    background:linear-gradient(135deg, var(--gold), var(--gold-dark));
+    color:var(--ink); padding:0.8rem 1.5rem;
+    border-radius:3rem; font-family:'Cinzel',serif; font-weight:700;
+    z-index:1100; animation:badgePop 0.5s ease; white-space:nowrap;
+    box-shadow: 0 0 24px rgba(212,160,23,0.6);
+  }
+  @keyframes badgePop { 0%{transform:translate(-50%,-50%) scale(0.5);opacity:0} 80%{transform:translate(-50%,-50%) scale(1.1)} 100%{transform:translate(-50%,-50%) scale(1);opacity:1} }
+
+  /* ═══════════════════ DAILY BONUS POPUP ═══════════════════ */
+  .daily-popup {
+    position:fixed; top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    background:linear-gradient(160deg,#3d1f08,#2a1304);
+    border:2px solid var(--gold); border-radius:12px;
+    padding:24px 28px; z-index:1050; text-align:center;
+    box-shadow: 0 0 40px rgba(212,160,23,0.4);
+    animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1);
+    font-family:'IM Fell English',serif; color:var(--parchment);
+  }
+  .daily-popup .daily-icon { font-size:2.5rem; display:block; margin-bottom:8px; }
+  .daily-popup .daily-title { font-family:'Cinzel Decorative',serif; color:var(--gold-bright); font-size:1rem; margin-bottom:4px; }
+  .daily-popup .daily-xp { font-family:'VT323',monospace; font-size:1.6rem; color:var(--gold-bright); }
+
+  /* ═══════════════════ NEW TABS (SHOP / MAP / LOG) ═══════════════════ */
+  /* Shop */
+  .shop-wrap { display:grid; grid-template-columns:200px 1fr; gap:14px; }
+  @media(max-width:600px){ .shop-wrap { grid-template-columns:1fr; } }
+  .shop-balance-panel {
+    background:rgba(0,0,0,0.35); border:1px solid var(--gold-dark);
+    border-radius:10px; padding:16px; text-align:center;
+    height:fit-content;
+  }
+  .shop-balance-icon { font-size:2rem; display:block; margin-bottom:4px; }
+  .shop-balance-amount { font-family:'VT323',monospace; font-size:2.2rem; color:#ffd966; }
+  .shop-balance-label { font-family:'IM Fell English',serif; font-size:0.75rem; color:var(--parchment-deep); }
+  .shop-items-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
+  .shop-item-card {
+    background:rgba(0,0,0,0.3); border:1.5px solid rgba(212,160,23,0.25);
+    border-radius:10px; padding:14px; text-align:center;
+    transition:all 0.2s;
+  }
+  .shop-item-card:hover { border-color:var(--gold); transform:translateY(-2px); box-shadow:var(--glow-gold); }
+  .shop-item-icon { font-size:2rem; display:block; margin-bottom:6px; }
+  .shop-item-name { font-family:'Cinzel',serif; font-size:0.8rem; font-weight:700; color:var(--gold-bright); margin-bottom:4px; }
+  .shop-item-desc { font-family:'IM Fell English',serif; font-size:0.72rem; color:var(--parchment-deep); margin-bottom:8px; line-height:1.4; }
+  .shop-item-price { font-family:'VT323',monospace; font-size:1rem; color:#ffd966; margin-bottom:8px; }
+  .btn-buy {
+    font-family:'Cinzel',serif; font-size:0.65rem; font-weight:700;
+    padding:5px 12px; border-radius:5px; cursor:pointer;
+    background:linear-gradient(135deg,var(--emerald),var(--emerald-bright));
+    border:none; color:#fff; text-transform:uppercase; letter-spacing:0.04em;
+    transition:all 0.2s; width:100%;
+  }
+  .btn-buy:hover { filter:brightness(1.2); }
+  .btn-buy:disabled { background:#444; cursor:not-allowed; opacity:0.5; }
+
+  /* World Map */
+  .map-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+  .island-card {
+    background:rgba(0,0,0,0.3); border:2px solid rgba(212,160,23,0.25);
+    border-radius:10px; padding:14px; text-align:center;
+    transition:all 0.3s; cursor:pointer;
+  }
+  .island-card:not(.locked):hover { transform:translateY(-4px); box-shadow:var(--glow-gold); border-color:var(--gold); }
+  .island-card.locked { opacity:0.45; filter:grayscale(0.7); cursor:not-allowed; }
+  .island-num { font-family:'VT323',monospace; font-size:0.9rem; color:var(--gold); }
+  .island-icon { font-size:2.5rem; margin:6px 0; display:block; }
+  .island-lbl { font-family:'Cinzel',serif; font-size:0.7rem; font-weight:700; color:var(--parchment); }
+  .island-req { font-family:'VT323',monospace; font-size:0.8rem; color:var(--parchment-deep); margin-top:4px; }
+
+  /* Captain's Log */
+  .log-charts { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  @media(max-width:600px){ .log-charts { grid-template-columns:1fr; } }
+  .log-chart-box {
+    background:rgba(0,0,0,0.3); border:1px solid var(--gold-dark);
+    border-radius:10px; padding:14px;
+  }
+  .log-chart-title { font-family:'Cinzel',serif; font-size:0.8rem; font-weight:700; color:var(--gold-bright); margin-bottom:10px; }
+  .log-stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .log-stat-box {
+    background:rgba(0,0,0,0.3); border:1px solid var(--gold-dark);
+    border-radius:10px; padding:14px; text-align:center;
+  }
+  .log-stat-label { font-family:'IM Fell English',serif; font-size:0.75rem; color:var(--parchment-deep); margin-bottom:4px; }
+  .log-stat-value { font-family:'VT323',monospace; font-size:2rem; color:var(--gold-bright); }
+
+  /* Badges panel in Hero tab */
+  .badges-panel { display:grid; grid-template-columns:repeat(auto-fill,minmax(70px,1fr)); gap:8px; margin-top:8px; }
+  .badge-card {
+    background:rgba(0,0,0,0.3); border:1px solid rgba(212,160,23,0.25);
+    border-radius:8px; padding:10px; text-align:center;
+    font-size:1.8rem; transition:all 0.2s;
+  }
+  .badge-card.earned { border-color:var(--gold); box-shadow:var(--glow-gold); background:rgba(212,160,23,0.08); }
+  .badge-card-label { font-family:'VT323',monospace; font-size:0.7rem; color:var(--parchment-deep); margin-top:4px; display:block; }
+
+  body.focus-mode .doubloons-badge { background:#f5e6c8; border-color:#c9a84c; box-shadow:none; }
+  body.focus-mode .doubloons-num { color:var(--leather-dark); text-shadow:none; }
+  body.focus-mode .shop-item-card { background:#fff; border-color:#d4b86a; }
+  body.focus-mode .island-card { background:#fff; border-color:#d4b86a; }
+  body.focus-mode .log-chart-box, body.focus-mode .log-stat-box { background:#fff; border-color:#d4b86a; }
+  body.focus-mode .badge-card { background:#fff; border-color:#d4b86a; }
+
+  @media(max-width:600px) {
+    .header-title { font-size:1.1rem; }
+    .week-grid { grid-template-columns:repeat(7,minmax(80px,1fr)); }
+    .milestones-grid { grid-template-columns:repeat(3,1fr); }
+    .char-grid { grid-template-columns:repeat(5,1fr); }
+    .form-row { flex-direction:column; }
+    .tab-btn { font-size:0.62rem; padding:6px 6px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-dungeon"></div>
+<div class="torch torch-left"></div>
+<div class="torch torch-right"></div>
+
+<!-- ALARM -->
+<div class="alarm-overlay" id="alarmOverlay">
+  <div class="alarm-title">⚠️ Warning — Time Fades!</div>
+  <div class="alarm-msg" id="alarmMsg">Your quest nears its end!</div>
+</div>
+
+<!-- LEVEL UP -->
+<div class="levelup-overlay" id="levelupOverlay">
+  <div class="levelup-burst">⚔️ LEVEL UP! ⚔️</div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-box">
+    <span class="modal-char" id="modalChar">🧙</span>
+    <div class="modal-title" id="modalTitle">Quest Complete!</div>
+    <div class="modal-body" id="modalBody"></div>
+    <button class="btn-modal-close" onclick="closeModal()">Onward, Hero!</button>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main-wrapper">
+
+  <!-- HEADER -->
+  <div class="header-banner">
+    <div class="header-top">
+      <div class="header-left">
+        <div class="char-avatar" id="charAvatar" onclick="openCharSelect()">
+          <span class="avatar-emoji" id="avatarEmoji">🧙</span>
+        </div>
+        <div>
+          <div class="header-title">⚔️ TaskQuest</div>
+          <div class="header-subtitle" id="heroTitle">The Apprentice Mage</div>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="doubloons-badge">
+          <span>💰</span>
+          <span class="doubloons-num" id="doubloonNum">0</span>
+          <span class="doubloons-label">Gold</span>
+        </div>
+        <div class="streak-badge">
+          <span class="streak-fire">🔥</span>
+          <span class="streak-num" id="streakNum">0</span>
+          <span class="streak-label">Streak</span>
+        </div>
+        <div class="focus-toggle" onclick="toggleFocus()">
+          <span class="focus-label" id="focusLabel">Focus</span>
+          <div class="toggle-switch" id="toggleSwitch"></div>
+        </div>
+      </div>
+    </div>
+    <div class="xp-section">
+      <div class="xp-meta">
+        <span class="xp-text" id="xpText">0 / 100 XP</span>
+        <span class="level-badge" id="levelBadge">Lv. 1</span>
+      </div>
+      <div class="xp-bar-wrap">
+        <div class="xp-bar-fill" id="xpBarFill" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('quests')">📜 Quests</button>
+    <button class="tab-btn" onclick="switchTab('weekly')">📅 Weekly</button>
+    <button class="tab-btn" onclick="switchTab('hero')">🏆 Hero</button>
+    <button class="tab-btn" onclick="switchTab('shop')">🛒 Shop</button>
+    <button class="tab-btn" onclick="switchTab('map')">🗺️ Map</button>
+    <button class="tab-btn" onclick="switchTab('log')">📊 Log</button>
+  </div>
+
+  <!-- TAB: QUESTS -->
+  <div class="tab-content active" id="tab-quests">
+    <div class="section-panel">
+      <div class="section-title">⚔️ Active Quests</div>
+      <div class="tasks-list" id="tasksList"></div>
+      <div class="add-task-form" id="addTaskForm">
+        <div class="form-row">
+          <div class="form-field" style="flex:2">
+            <label class="form-label">Quest Name</label>
+            <input type="text" class="form-input" id="inputTitle" placeholder="Slay the dragon..." maxlength="60">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Priority</label>
+            <select class="form-select" id="inputPriority">
+              <option value="low">🌿 Low (+10 XP)</option>
+              <option value="medium" selected>⚡ Medium (+20 XP)</option>
+              <option value="hard">🔥 Hard (+40 XP)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-field">
+            <label class="form-label">Your Reward</label>
+            <input type="text" class="form-input" id="inputReward" placeholder="eat pizza 🍕, watch netflix 🎬...">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Timer (mins, 0=none)</label>
+            <input type="number" class="form-input" id="inputTimer" placeholder="0" min="0" max="999" value="0">
+          </div>
+          <div class="form-field">
+            <label class="form-label">Day</label>
+            <select class="form-select" id="inputDay">
+              <option value="any">Any Day</option>
+              <option value="0">Sunday</option>
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5">Friday</option>
+              <option value="6">Saturday</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button class="btn-cancel" onclick="closeAddForm()">Cancel</button>
+          <button class="btn-submit" onclick="addTask()">Begin Quest</button>
+        </div>
+      </div>
+      <button class="btn-add-task" id="btnAddTask" onclick="openAddForm()">+ Forge New Quest</button>
+    </div>
+  </div>
+
+  <!-- TAB: WEEKLY -->
+  <div class="tab-content" id="tab-weekly">
+    <div class="section-panel">
+      <div class="section-title">📅 Week Scroll</div>
+      <div id="sundayPromptArea"></div>
+      <div class="week-grid" id="weekGrid"></div>
+    </div>
+  </div>
+
+  <!-- TAB: HERO -->
+  <div class="tab-content" id="tab-hero">
+    <div class="section-panel">
+      <div class="section-title">🧙 Choose Thy Hero</div>
+      <div class="char-grid" id="charGrid"></div>
+    </div>
+    <div class="section-panel">
+      <div class="section-title">🏅 Milestones</div>
+      <div class="milestones-grid" id="milestonesGrid"></div>
+    </div>
+    <div class="section-panel">
+      <div class="section-title">🎖️ Badges Earned</div>
+      <div class="badges-panel" id="badgesPanel"></div>
+    </div>
+  </div>
+
+  <!-- TAB: SHOP -->
+  <div class="tab-content" id="tab-shop">
+    <div class="section-panel">
+      <div class="section-title">🛒 The Merchant's Stall</div>
+      <div class="shop-wrap">
+        <div class="shop-balance-panel">
+          <span class="shop-balance-icon">💰</span>
+          <div class="shop-balance-amount" id="shopBalanceNum">0</div>
+          <div class="shop-balance-label">Doubloons</div>
+        </div>
+        <div class="shop-items-grid" id="shopItemsGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: MAP -->
+  <div class="tab-content" id="tab-map">
+    <div class="section-panel">
+      <div class="section-title">🗺️ Quest Map — Unlock Lands</div>
+      <div class="map-grid" id="mapGrid"></div>
+    </div>
+  </div>
+
+  <!-- TAB: LOG -->
+  <div class="tab-content" id="tab-log">
+    <div class="section-panel">
+      <div class="section-title">📊 Captain's Log — Analytics</div>
+      <div class="log-charts">
+        <div class="log-chart-box">
+          <div class="log-chart-title">📈 XP Earned (Last 7 Days)</div>
+          <canvas id="xpChart"></canvas>
+        </div>
+        <div class="log-chart-box">
+          <div class="log-chart-title">📊 Tasks Completed (Last 7 Days)</div>
+          <canvas id="tasksChart"></canvas>
+        </div>
+      </div>
+      <div class="log-stats-grid">
+        <div class="log-stat-box"><div class="log-stat-label">Total XP Earned</div><div class="log-stat-value" id="logTotalXp">0</div></div>
+        <div class="log-stat-box"><div class="log-stat-label">Tasks Completed</div><div class="log-stat-value" id="logTotalTasks">0</div></div>
+        <div class="log-stat-box"><div class="log-stat-label">Current Streak</div><div class="log-stat-value" id="logStreak">0</div></div>
+        <div class="log-stat-box"><div class="log-stat-label">Avg XP / Task</div><div class="log-stat-value" id="logAvgXp">0</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const CHARS = [
+  { id:'wizard', em:'🧙', name:'Wizard', titles:['Apprentice Mage','Journeyman Sorcerer','Archmage','Grand Magus','Legendary Sage'] },
+  { id:'knight', em:'⚔️', name:'Knight', titles:['Squire','Knight Errant','Knight Captain','Paladin','Grand Marshal'] },
+  { id:'archer', em:'🏹', name:'Archer', titles:['Woodsman','Ranger','Sharpshooter','Elven Archer','Master Huntress'] },
+  { id:'ninja',  em:'🗡️', name:'Ninja',  titles:['Shadow Pupil','Stealth Adept','Shadow Blade','Silent Phantom','Ghost Sovereign'] },
+  { id:'robot',  em:'🤖', name:'Robot',  titles:['Unit-01','Combat Droid','Battle Mech','War Machine','Omega System'] },
+];
+
+const XP_PER_LEVEL = 100;
+const PRIORITY_XP = { low:10, medium:20, hard:40 };
+
+let state = JSON.parse(localStorage.getItem('tq_state') || 'null') || {
+  charId: 'wizard',
+  xp: 0,
+  level: 1,
+  streak: 0,
+  tasks: [],
+  nextId: 1,
+  doubloons: 0,
+  tasksCompletedTotal: 0,
+  unlockedBadges: [],
+  xpHistory: [],
+  taskCompletionHistory: [],
+  lastDailyBonus: null,
+  hasXpBooster: false,
+  isStreakFrozen: false,
+};
+
+let timers = {};
+let focusMode = false;
+
+// ── MIGRATION: ensure new fields exist on old saves ──
+if (!state.doubloons) state.doubloons = 0;
+if (!state.tasksCompletedTotal) state.tasksCompletedTotal = 0;
+if (!state.unlockedBadges) state.unlockedBadges = [];
+if (!state.xpHistory) state.xpHistory = [];
+if (!state.taskCompletionHistory) state.taskCompletionHistory = [];
+if (state.lastDailyBonus === undefined) state.lastDailyBonus = null;
+if (state.hasXpBooster === undefined) state.hasXpBooster = false;
+if (state.isStreakFrozen === undefined) state.isStreakFrozen = false;
+// Migrate old tasks: if active+timed but no deadlineAt, set it from remainSecs
+state.tasks.forEach(t => {
+  if (t.status === 'active' && t.timerSecs > 0 && !t.deadlineAt && t.remainSecs > 0) {
+    t.deadlineAt = Date.now() + t.remainSecs * 1000;
+  }
+});
+
+// ── FLOATING XP ──
+function showFloatingXP(amount) {
+  const div = document.createElement('div');
+  div.className = 'floating-xp';
+  div.textContent = '+' + amount + ' XP';
+  div.style.left = (window.innerWidth/2 - 40) + 'px';
+  div.style.top = (window.innerHeight/2 - 60) + 'px';
+  document.body.appendChild(div);
+  setTimeout(() => div.remove(), 1000);
+}
+
+// ── BADGE TOAST ──
+function showBadgeToast(name) {
+  if (state.unlockedBadges.includes(name)) return;
+  state.unlockedBadges.push(name);
+  save();
+  const toast = document.createElement('div');
+  toast.className = 'badge-toast';
+  toast.textContent = '🎖️ Badge: ' + name;
+  document.body.appendChild(toast);
+  if (typeof canvasConfetti !== 'undefined') canvasConfetti({ particleCount:50, spread:45, origin:{y:0.3} });
+  setTimeout(() => toast.remove(), 3000);
+}
+
+// ── CHECK BADGES ──
+function checkBadges() {
+  if (state.streak >= 3) showBadgeToast('🔥 Flame Keeper');
+  if (state.streak >= 7) showBadgeToast('⚓ Unbreakable Streak');
+  if (state.tasksCompletedTotal >= 5) showBadgeToast('🏅 Apprentice');
+  if (state.tasksCompletedTotal >= 15) showBadgeToast('🌟 Quest Master');
+  if (state.level >= 3) showBadgeToast('🗡️ Adventurer');
+  if (state.level >= 5) showBadgeToast('🏆 Champion');
+}
+
+// ── DAILY BONUS ──
+function applyDailyBonus() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (state.lastDailyBonus === today) return;
+  state.lastDailyBonus = today;
+  const bonus = 20;
+  state.xp += bonus;
+  state.level = Math.floor(state.xp / XP_PER_LEVEL) + 1;
+  save();
+  updateHeader();
+  showFloatingXP(bonus);
+  const pop = document.createElement('div');
+  pop.className = 'daily-popup';
+  pop.innerHTML = `<span class="daily-icon">🎁</span><div class="daily-title">Daily Login Bonus!</div><div class="daily-xp">+${bonus} XP</div>`;
+  document.body.appendChild(pop);
+  setTimeout(() => pop.remove(), 2500);
+}
+
+// ── UPDATE DOUBLOONS DISPLAY ──
+function updateDoubloons() {
+  document.getElementById('doubloonNum').textContent = state.doubloons;
+}
+
+function save() { localStorage.setItem('tq_state', JSON.stringify(state)); }
+
+function getChar() { return CHARS.find(c=>c.id===state.charId)||CHARS[0]; }
+
+function getCharTitle() {
+  const ch = getChar();
+  const idx = Math.min(state.level-1, ch.titles.length-1);
+  return ch.titles[Math.max(0,Math.floor((state.level-1)/2))];
+}
+
+function updateHeader() {
+  const ch = getChar();
+  document.getElementById('avatarEmoji').textContent = ch.em;
+  document.getElementById('heroTitle').textContent = getCharTitle();
+  document.getElementById('streakNum').textContent = state.streak;
+  document.getElementById('levelBadge').textContent = 'Lv. '+state.level;
+  const xpInLevel = state.xp % XP_PER_LEVEL;
+  const totalForLevel = XP_PER_LEVEL;
+  document.getElementById('xpText').textContent = xpInLevel+' / '+totalForLevel+' XP';
+  document.getElementById('xpBarFill').style.width = (xpInLevel/totalForLevel*100)+'%';
+  updateDoubloons();
+}
+
+function gainXP(amount, taskTitle) {
+  if(amount<=0) return;
+  const actualAmount = state.hasXpBooster ? amount * 2 : amount;
+  if (state.hasXpBooster) {
+    state.hasXpBooster = false;
+    showModal('⚡ XP Booster!', `<em>XP Booster active!</em><br>Double XP awarded!<br><span class="modal-xp">+${actualAmount} XP</span>`, 'success');
+  }
+  const prevLevel = state.level;
+  state.xp += actualAmount;
+  state.level = Math.floor(state.xp/XP_PER_LEVEL)+1;
+
+  // Track xpHistory
+  const today = new Date().toISOString().slice(0, 10);
+  let entry = state.xpHistory.find(h => h.date === today);
+  if (entry) entry.xp += actualAmount; else state.xpHistory.push({ date: today, xp: actualAmount });
+
+  save();
+  updateHeader();
+  updateDoubloons();
+  showFloatingXP(actualAmount);
+  if(state.level > prevLevel) {
+    setTimeout(()=>{
+      const el = document.getElementById('levelupOverlay');
+      el.classList.add('show');
+      spawnParticles();
+      if (typeof canvasConfetti !== 'undefined') canvasConfetti({ particleCount:150, spread:90, origin:{y:0.5} });
+      setTimeout(()=>el.classList.remove('show'), 2200);
+    }, 600);
+  }
+}
+
+function spawnParticles() {
+  const emojis = ['⭐','✨','💫','🌟','⚡','🔥'];
+  for(let i=0;i<10;i++) {
+    const p = document.createElement('div');
+    p.className='particle';
+    p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    p.style.left = Math.random()*100+'vw';
+    p.style.top = (40+Math.random()*40)+'vh';
+    p.style.animationDelay = Math.random()*0.5+'s';
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(), 2000);
+  }
+}
+
+function avatarCelebrate(type) {
+  const av = document.getElementById('charAvatar');
+  av.classList.remove('celebrate','sad');
+  void av.offsetWidth;
+  av.classList.add(type);
+  setTimeout(()=>av.classList.remove(type), 2000);
+}
+
+// ── MODAL ──
+function showModal(title, body, type) {
+  const ch = getChar();
+  document.getElementById('modalChar').textContent = ch.em;
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').innerHTML = body;
+  document.getElementById('modalOverlay').classList.add('open');
+  if(type==='success') avatarCelebrate('celebrate');
+  else if(type==='fail') avatarCelebrate('sad');
+}
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+// ── TASKS ──
+function addTask() {
+  const title = document.getElementById('inputTitle').value.trim();
+  if(!title) { document.getElementById('inputTitle').style.borderColor='var(--crimson-bright)'; return; }
+  document.getElementById('inputTitle').style.borderColor='';
+  const priority = document.getElementById('inputPriority').value;
+  const reward = document.getElementById('inputReward').value.trim();
+  const timerMins = parseInt(document.getElementById('inputTimer').value)||0;
+  const selectedDay = document.getElementById('inputDay').value;
+
+  // If "any" or no day selected, assign to TODAY automatically
+  const todayIdx = new Date().getDay();
+  const day = (selectedDay === 'any' || selectedDay === '') ? todayIdx : parseInt(selectedDay);
+
+  const task = {
+    id: state.nextId++,
+    title, priority, reward,
+    timerSecs: timerMins>0 ? timerMins*60 : 0,
+    remainSecs: timerMins>0 ? timerMins*60 : 0,
+    deadlineAt: timerMins>0 ? Date.now() + timerMins*60*1000 : null,
+    day,
+    status: 'active',
+    createdAt: Date.now(),
+  };
+  state.tasks.unshift(task);
+  save();
+  closeAddForm();
+  renderTasks();
+  renderWeekly();
+  if(task.timerSecs>0) startTimer(task.id);
+}
+
+function startTimer(id) {
+  if(timers[id]) clearInterval(timers[id]);
+  timers[id] = setInterval(()=>{
+    const task = state.tasks.find(t=>t.id===id);
+    if(!task||task.status!=='active') { clearInterval(timers[id]); return; }
+
+    // Always calculate remainSecs from real wall-clock time
+    if(task.deadlineAt) {
+      task.remainSecs = Math.max(0, Math.round((task.deadlineAt - Date.now()) / 1000));
+    } else {
+      task.remainSecs--;
+    }
+
+    if(task.remainSecs===120) showAlarm(task.title,'2 minutes remain for your quest!');
+    if(task.remainSecs===60)  showAlarm(task.title,'Only 1 minute! Act swiftly!');
+    if(task.remainSecs<=0) {
+      clearInterval(timers[id]);
+      task.status='failed';
+      if (state.isStreakFrozen) {
+        state.isStreakFrozen = false;
+      } else {
+        state.streak=0;
+      }
+      save();
+      renderTasks();
+      renderWeekly();
+      showModal('⏰ Quest Failed!',`<span style="font-size:1.5rem">💀</span><br>Time has run out for:<br><em>${task.title}</em><br><br><span class="modal-xp">+0 XP</span><br>Your streak has been broken.`,'fail');
+      return;
+    }
+    save();
+    const el = document.getElementById('timer-'+id);
+    if(el) updateTimerEl(el, task.remainSecs);
+  }, 1000);
+}
+
+function showAlarm(taskTitle, msg) {
+  const el = document.getElementById('alarmOverlay');
+  document.getElementById('alarmMsg').textContent = `"${taskTitle}" — ${msg}`;
+  el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'), 4000);
+  try { const a=new AudioContext(); const o=a.createOscillator(); const g=a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value=880; g.gain.setValueAtTime(0.3,a.currentTime); g.gain.exponentialRampToValueAtTime(0.001,a.currentTime+0.5); o.start(); o.stop(a.currentTime+0.5); } catch(e){}
+}
+
+function updateTimerEl(el, secs) {
+  const m=Math.floor(secs/60), s=secs%60;
+  el.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+  el.className='task-timer';
+  if(secs<=60) el.classList.add('danger');
+  else if(secs<=120) el.classList.add('warn');
+}
+
+function completeTask(id) {
+  const task = state.tasks.find(t=>t.id===id);
+  if(!task||task.status!=='active') return;
+  if(timers[id]) clearInterval(timers[id]);
+  const onTime = !task.timerSecs || task.remainSecs>0;
+  const baseXP = PRIORITY_XP[task.priority]||10;
+  const xpGain = onTime ? baseXP : Math.floor(baseXP/2);
+  task.status='completed';
+  task.completedAt=Date.now();
+  if(onTime) state.streak++;
+  state.tasksCompletedTotal++;
+
+  // Award doubloons
+  const earnedDoubloons = onTime ? 15 : 10;
+  state.doubloons += earnedDoubloons;
+
+  // Track taskCompletionHistory
+  const today = new Date().toISOString().slice(0, 10);
+  let taskEntry = state.taskCompletionHistory.find(h => h.date === today);
+  if (taskEntry) taskEntry.count++; else state.taskCompletionHistory.push({ date: today, count: 1 });
+
+  gainXP(xpGain);
+  checkBadges();
+  save();
+  renderTasks();
+  renderWeekly();
+  renderMilestones();
+  let body;
+  if(onTime) {
+    body=`<span class="modal-xp">+${xpGain} XP</span><br><span style="font-family:'VT323',monospace;color:#ffd966;font-size:1rem;">+${earnedDoubloons} 💰 Doubloons</span>`;
+    if(task.reward) body+=`<div class="modal-reward">🎁 Reward yourself with:<br><strong>${task.reward}</strong></div>`;
+    showModal('⚔️ Quest Complete!', body, 'success');
+    if (typeof canvasConfetti !== 'undefined') canvasConfetti({ particleCount:100, spread:70 });
+  } else {
+    body=`<em>Completed late — half XP awarded.</em><br><span class="modal-xp">+${xpGain} XP</span><br><span style="font-family:'VT323',monospace;color:#ffd966;font-size:1rem;">+${earnedDoubloons} 💰 Doubloons</span>`;
+    showModal('📜 Quest Done (Late)', body, 'late');
+  }
+}
+
+function failTask(id) {
+  const task = state.tasks.find(t=>t.id===id);
+  if(!task||task.status!=='active') return;
+  if(timers[id]) clearInterval(timers[id]);
+  task.status='failed';
+  if (state.isStreakFrozen) {
+    state.isStreakFrozen = false;
+    showModal('❄️ Streak Protected!', `<em>${task.title}</em><br><br>Thy Streak Freeze shielded thee!<br>Streak preserved.`, 'late');
+  } else {
+    state.streak=0;
+    showModal('💀 Quest Abandoned!',`<em>${task.title}</em><br><br><span class="modal-xp">+0 XP</span><br>Thy streak hath been broken.`,'fail');
+  }
+  save();
+  renderTasks();
+  renderMilestones();
+}
+
+function deleteTask(id) {
+  if(timers[id]) clearInterval(timers[id]);
+  state.tasks = state.tasks.filter(t=>t.id!==id);
+  save(); renderTasks(); renderWeekly();
+}
+
+function renderTasks() {
+  const list = document.getElementById('tasksList');
+  const active = state.tasks.filter(t=>t.status==='active');
+  const done = state.tasks.filter(t=>t.status==='completed');
+  const failed = state.tasks.filter(t=>t.status==='failed');
+  const all = [...active, ...done, ...failed];
+
+  if(!all.length) {
+    list.innerHTML=`<div class="empty-state"><span class="empty-icon">📜</span><span class="empty-text">No quests yet. Forge thy first quest below!</span></div>`;
+    return;
+  }
+  list.innerHTML = all.map(task=>{
+    const xp = PRIORITY_XP[task.priority]||10;
+    const pLabel = {low:'🌿 Low',medium:'⚡ Medium',hard:'🔥 Hard'}[task.priority];
+    const isActive = task.status==='active';
+    const timerHtml = (isActive && task.timerSecs>0)
+      ? `<span class="task-timer${task.remainSecs<=60?' danger':task.remainSecs<=120?' warn':''}" id="timer-${task.id}">${fmtTime(task.remainSecs)}</span>`
+      : (task.timerSecs>0 ? '' : '');
+    const actionsHtml = isActive
+      ? `<button class="btn-small btn-done" onclick="completeTask(${task.id})">✓ Done</button>
+         <button class="btn-small btn-fail" onclick="failTask(${task.id})">✗ Fail</button>
+         <button class="btn-small btn-del" onclick="deleteTask(${task.id})">🗑</button>`
+      : `<button class="btn-small btn-del" onclick="deleteTask(${task.id})">🗑</button>`;
+
+    return `<div class="task-card priority-${task.priority}${task.status!=='active'?' '+task.status:''}" data-id="${task.id}">
+      <div class="task-row1">
+        <span class="task-title">${task.title}</span>
+        <div class="task-badges">
+          ${timerHtml}
+          <span class="badge badge-${task.priority}">${pLabel}</span>
+          <span class="badge badge-xp">+${xp}XP</span>
+        </div>
+      </div>
+      <div class="task-row2">
+        <span class="task-reward-text">${task.reward?'🎁 '+task.reward:''}</span>
+        <div class="task-actions">${actionsHtml}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function fmtTime(secs) {
+  const m=Math.floor(secs/60),s=secs%60;
+  return `${m}:${s.toString().padStart(2,'0')}`;
+}
+
+// ── ADD FORM ──
+function openAddForm() {
+  document.getElementById('addTaskForm').classList.add('open');
+  document.getElementById('btnAddTask').style.display='none';
+  document.getElementById('inputTitle').focus();
+}
+function closeAddForm() {
+  document.getElementById('addTaskForm').classList.remove('open');
+  document.getElementById('btnAddTask').style.display='';
+  document.getElementById('inputTitle').value='';
+  document.getElementById('inputReward').value='';
+  document.getElementById('inputTimer').value='0';
+  document.getElementById('inputPriority').value='medium';
+  document.getElementById('inputDay').value='any';
+}
+
+// ── SHIFT STALE TASKS TO TODAY ──
+// Runs on init and whenever needed — moves active tasks from past days to today
+function shiftStaleTasks() {
+  const todayIdx = new Date().getDay();
+  let changed = false;
+  state.tasks.forEach(t => {
+    if (t.status !== 'active') return;
+    const taskDay = parseInt(t.day);
+    // Shift if: day is "any"/NaN, or task day is a past day (before today in this week)
+    if (isNaN(taskDay) || t.day === 'any' || taskDay < todayIdx) {
+      t.day = todayIdx;
+      changed = true;
+    }
+  });
+  if (changed) { save(); renderTasks(); renderWeekly(); }
+}
+
+// ── WEEKLY ──
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function renderWeekly() {
+  const now = new Date();
+  const todayIdx = now.getDay();
+  const grid = document.getElementById('weekGrid');
+  const isSunday = todayIdx===0;
+  const sundayArea = document.getElementById('sundayPromptArea');
+  sundayArea.innerHTML = isSunday
+    ? `<div class="sunday-prompt"><div class="sunday-icon">📅</div><div class="sunday-text">A new week begins! Plan thy quests wisely, adventurer.</div></div>`
+    : '';
+
+  grid.innerHTML = DAYS.map((d,i)=>{
+    const isToday = i===todayIdx;
+    const isLocked = i > todayIdx;
+    // Match tasks: numeric day match OR "any"/NaN tasks show under today
+    const dayTasks = state.tasks.filter(t => {
+      const td = parseInt(t.day);
+      if (isNaN(td) || t.day === 'any') return isToday;
+      return td === i;
+    });
+
+    let pillsHtml = '';
+    if(isLocked) {
+      pillsHtml = `<div class="day-lock">🔒</div>`;
+    } else if(dayTasks.length) {
+      pillsHtml = dayTasks.map(t=>`<div class="day-task-pill prio-${t.priority}${t.status==='completed'?' done-pill':''}" title="${t.title}">${t.title.length>12?t.title.slice(0,12)+'…':t.title}</div>`).join('');
+    } else {
+      pillsHtml = `<div style="font-family:'VT323',monospace;font-size:0.75rem;color:rgba(196,168,130,0.3);text-align:center;padding:8px;">Empty</div>`;
+    }
+
+    return `<div class="day-col${isLocked?' locked-day':''}${isToday?' today-day':''}">
+      <div class="day-header">
+        <div class="day-name">${d}</div>
+        <div class="day-date">${isToday?'Today':''}</div>
+      </div>
+      <div class="day-tasks">${pillsHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── HERO / CHAR ──
+function openCharSelect() { switchTab('hero'); }
+function renderCharGrid() {
+  document.getElementById('charGrid').innerHTML = CHARS.map(c=>`
+    <div class="char-option${state.charId===c.id?' selected':''}" onclick="selectChar('${c.id}')">
+      <span class="char-em">${c.em}</span>
+      <div class="char-name">${c.name}</div>
+    </div>`).join('');
+}
+function selectChar(id) {
+  state.charId=id; save();
+  renderCharGrid(); updateHeader();
+  showModal('Hero Changed!',`Thou art now a <em>${getChar().name}</em>!<br>Adventure awaits!`,'success');
+}
+
+const MILESTONES = [
+  {icon:'🔥',label:'3-Day Streak',req:3,type:'streak'},
+  {icon:'⚡',label:'7-Day Streak',req:7,type:'streak'},
+  {icon:'👑',label:'30-Day Streak',req:30,type:'streak'},
+  {icon:'⭐',label:'Level 5',req:5,type:'level'},
+  {icon:'💎',label:'Level 10',req:10,type:'level'},
+  {icon:'🏆',label:'Level 20',req:20,type:'level'},
+];
+function renderMilestones() {
+  document.getElementById('milestonesGrid').innerHTML = MILESTONES.map(m=>{
+    const unlocked = m.type==='streak' ? state.streak>=m.req : state.level>=m.req;
+    return `<div class="milestone-card${unlocked?' unlocked':''}">
+      <div class="ms-icon">${m.icon}</div>
+      <div class="ms-label">${m.label}</div>
+      <div class="ms-req">${m.type==='streak'?'🔥'+m.req+' days':'Lv.'+m.req}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── TABS ──
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  const tabs = ['quests','weekly','hero','shop','map','log'];
+  const idx = tabs.indexOf(name);
+  document.querySelectorAll('.tab-btn')[idx].classList.add('active');
+  if(name==='weekly') renderWeekly();
+  if(name==='hero') { renderCharGrid(); renderMilestones(); renderBadges(); }
+  if(name==='shop') renderShop();
+  if(name==='map') renderMap();
+  if(name==='log') renderLog();
+}
+
+// ── FOCUS MODE ──
+function toggleFocus() {
+  focusMode=!focusMode;
+  document.body.classList.toggle('focus-mode',focusMode);
+  document.getElementById('focusLabel').textContent = focusMode?'RPG':'Focus';
+}
+
+// ── BADGES ──
+const ALL_BADGES = [
+  { name:'🔥 Flame Keeper', icon:'🔥' },
+  { name:'⚓ Unbreakable Streak', icon:'⚓' },
+  { name:'🏅 Apprentice', icon:'🏅' },
+  { name:'🌟 Quest Master', icon:'🌟' },
+  { name:'🗡️ Adventurer', icon:'🗡️' },
+  { name:'🏆 Champion', icon:'🏆' },
+];
+function renderBadges() {
+  const panel = document.getElementById('badgesPanel');
+  panel.innerHTML = ALL_BADGES.map(b => {
+    const earned = state.unlockedBadges.includes(b.name);
+    return `<div class="badge-card${earned?' earned':''}">
+      ${b.icon}
+      <span class="badge-card-label">${b.name.replace(/^[^ ]+ /,'')}</span>
+    </div>`;
+  }).join('');
+}
+
+// ── SHOP ──
+const SHOP_ITEMS = [
+  { id:'xp_booster',    icon:'⚡', name:'XP Booster',     desc:'Double XP for your next completed quest.',      price:50 },
+  { id:'streak_freeze', icon:'❄️', name:'Streak Freeze',   desc:'Protect your streak for 1 day if you miss.',    price:40 },
+  { id:'timer_extend',  icon:'⏳', name:'Timer Extender',  desc:'Add 5 minutes to any active timed quest.',      price:30 },
+  { id:'bonus_xp',      icon:'✨', name:'XP Potion',       desc:'Instantly grant +25 XP to your hero.',          price:35 },
+];
+function renderShop() {
+  document.getElementById('shopBalanceNum').textContent = state.doubloons;
+  const grid = document.getElementById('shopItemsGrid');
+  grid.innerHTML = SHOP_ITEMS.map(item => {
+    const canBuy = state.doubloons >= item.price;
+    return `<div class="shop-item-card">
+      <span class="shop-item-icon">${item.icon}</span>
+      <div class="shop-item-name">${item.name}</div>
+      <div class="shop-item-desc">${item.desc}</div>
+      <div class="shop-item-price">${item.price} 💰</div>
+      <button class="btn-buy" ${canBuy?'':'disabled'} onclick="purchaseItem('${item.id}',${item.price},'${item.name}')">
+        ${canBuy?'Buy':'Not enough Gold'}
+      </button>
+    </div>`;
+  }).join('');
+}
+function purchaseItem(id, price, name) {
+  if (state.doubloons < price) return;
+  state.doubloons -= price;
+  if (id === 'xp_booster') {
+    state.hasXpBooster = true;
+    showModal('⚡ XP Booster!', `Next quest completion earns <em>double XP!</em>`, 'success');
+  } else if (id === 'streak_freeze') {
+    state.isStreakFrozen = true;
+    showModal('❄️ Streak Frozen!', `Thy streak is <em>protected</em> for one day!`, 'success');
+  } else if (id === 'timer_extend') {
+    // Find first active timed task and extend it
+    const timed = state.tasks.find(t => t.status === 'active' && t.timerSecs > 0);
+    if (timed) {
+      timed.remainSecs += 300;
+      timed.timerSecs += 300;
+      showModal('⏳ Extended!', `<em>${timed.title}</em><br>+5 minutes added!`, 'success');
+      renderTasks();
+    } else {
+      showModal('⏳ No Active Quest', `No timed quests found to extend.`, 'fail');
+      state.doubloons += price; // refund
+    }
+  } else if (id === 'bonus_xp') {
+    gainXP(25);
+    showModal('✨ XP Potion!', `<span class="modal-xp">+25 XP</span><br>The potion works its magic!`, 'success');
+  }
+  save();
+  renderShop();
+  updateDoubloons();
+}
+
+// ── WORLD MAP ──
+const ISLANDS = [
+  { num:1, name:'Skull Island',    icon:'💀', req:0  },
+  { num:2, name:'Treasure Isle',   icon:'🏝️', req:5  },
+  { num:3, name:'Mermaid Cove',    icon:'🧜', req:10 },
+  { num:4, name:"Dragon's Lair",   icon:'🐉', req:15 },
+  { num:5, name:'Lost City',       icon:'🏛️', req:20 },
+  { num:6, name:"Pirate's Haven",  icon:'🏰', req:30 },
+];
+function renderMap() {
+  const grid = document.getElementById('mapGrid');
+  grid.innerHTML = ISLANDS.map(isl => {
+    const unlocked = state.tasksCompletedTotal >= isl.req;
+    return `<div class="island-card${unlocked?'':' locked'}">
+      <div class="island-num">Island ${isl.num}</div>
+      <span class="island-icon">${unlocked ? isl.icon : '🔒'}</span>
+      <div class="island-lbl">${isl.name}</div>
+      <div class="island-req">${unlocked ? '✅ Unlocked!' : `Complete ${isl.req} quests`}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── CAPTAIN'S LOG ──
+let xpChart = null, tasksChartObj = null;
+function renderLog() {
+  document.getElementById('logTotalXp').textContent = state.xp;
+  document.getElementById('logTotalTasks').textContent = state.tasksCompletedTotal;
+  document.getElementById('logStreak').textContent = state.streak;
+  const avg = state.tasksCompletedTotal > 0 ? Math.round(state.xp / state.tasksCompletedTotal) : 0;
+  document.getElementById('logAvgXp').textContent = avg;
+
+  const labels = [], xpData = [], taskData = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const ds = d.toISOString().slice(0, 10);
+    labels.push(ds.slice(5));
+    const xe = state.xpHistory.find(h => h.date === ds);
+    xpData.push(xe ? xe.xp : 0);
+    const te = state.taskCompletionHistory.find(h => h.date === ds);
+    taskData.push(te ? te.count : 0);
+  }
+
+  const chartDefaults = {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#c4a882' } } },
+    scales: {
+      y: { ticks: { color: '#c4a882' }, grid: { color: 'rgba(212,160,23,0.1)' } },
+      x: { ticks: { color: '#c4a882' }, grid: { color: 'rgba(212,160,23,0.1)' } }
+    }
+  };
+
+  const xpCtx = document.getElementById('xpChart')?.getContext('2d');
+  if (xpCtx) {
+    if (xpChart) xpChart.destroy();
+    xpChart = new Chart(xpCtx, {
+      type: 'line',
+      data: { labels, datasets: [{ label: 'XP Earned', data: xpData, borderColor: '#d4a017', backgroundColor: 'rgba(212,160,23,0.12)', borderWidth: 2, fill: true, tension: 0.3 }] },
+      options: chartDefaults
+    });
+  }
+  const tcCtx = document.getElementById('tasksChart')?.getContext('2d');
+  if (tcCtx) {
+    if (tasksChartObj) tasksChartObj.destroy();
+    tasksChartObj = new Chart(tcCtx, {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Tasks Done', data: taskData, backgroundColor: '#1a5c2e', borderColor: '#27ae60', borderWidth: 1 }] },
+      options: chartDefaults
+    });
+  }
+}
+
+// ── RESUME TIMERS ──
+function resumeTimers() {
+  const now = Date.now();
+  state.tasks.filter(t=>t.status==='active'&&t.timerSecs>0).forEach(t=>{
+    if(t.deadlineAt) {
+      // Recalculate real remaining time from wall clock
+      const realRemain = Math.round((t.deadlineAt - now) / 1000);
+      if(realRemain <= 0) {
+        // Timer already expired while app was closed — fail it now
+        t.status = 'failed';
+        if (state.isStreakFrozen) {
+          state.isStreakFrozen = false;
+        } else {
+          state.streak = 0;
+        }
+        t.remainSecs = 0;
+      } else {
+        t.remainSecs = realRemain;
+        startTimer(t.id);
+      }
+    } else if(t.remainSecs > 0) {
+      startTimer(t.id);
+    }
+  });
+  save();
+  renderTasks();
+}
+
+// ── INIT ──
+updateHeader();
+shiftStaleTasks(); // shift any past-day active tasks to today on load
+renderTasks();
+renderWeekly();
+resumeTimers();
+applyDailyBonus();
+
+// ── MIDNIGHT AUTO-SHIFT ──
+// Check every minute if the day has changed, then shift stale tasks
+let _lastDay = new Date().getDay();
+setInterval(() => {
+  const nowDay = new Date().getDay();
+  if (nowDay !== _lastDay) {
+    _lastDay = nowDay;
+    shiftStaleTasks();
+    renderWeekly();
+  }
+}, 60000);
+</script>
+</body>
+</html>
